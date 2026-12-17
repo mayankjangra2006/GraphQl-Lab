@@ -68,8 +68,8 @@ The lab provides an environment to investigate:
 ### 1. Clone Repository
 
 ```bash
-git clone <YOUR-REPOSITORY-URL>
-cd <PROJECT-DIRECTORY>
+git clone https://github.com/mayankjangra2006/GraphQl-Lab.git
+cd GraphQl-Lab
 ```
 
 ### 2. Install Dependencies
