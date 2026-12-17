@@ -1,0 +1,112 @@
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h2 class="text-center mb-0">Sign Up</h2>
+            </div>
+            <div class="card-body">
+                <div id="errorAlert" class="alert alert-danger d-none" role="alert"></div>
+                <form id="signupForm">
+                    <div class="mb-3">
+                        <label for="username" class="form-label">Username</label>
+                        <input type="text" class="form-control" id="username" name="username" required minlength="3">
+                    </div>
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email address</label>
+                        <input type="email" class="form-control" id="email" name="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="password" name="password" required minlength="6">
+                    </div>
+                    <div class="mb-3">
+                        <label for="confirmPassword" class="form-label">Confirm Password</label>
+                        <input type="password" class="form-control" id="confirmPassword" name="confirmPassword" required>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary" id="submitBtn">Sign Up</button>
+                    </div>
+                </form>
+            </div>
+            <div class="card-footer text-center">
+                <p class="mb-0">Already have an account? <a href="/login">Login</a></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.getElementById('signupForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const errorAlert = document.getElementById('errorAlert');
+    const submitBtn = document.getElementById('submitBtn');
+    const username = document.getElementById('username').value;
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+    const confirmPassword = document.getElementById('confirmPassword').value;
+
+    errorAlert.classList.add('d-none');
+
+    if (password !== confirmPassword) {
+        errorAlert.textContent = 'Passwords do not match';
+        errorAlert.classList.remove('d-none');
+        return;
+    }
+
+    if (password.length < 6) {
+        errorAlert.textContent = 'Password must be at least 6 characters long';
+        errorAlert.classList.remove('d-none');
+        return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Creating account...';
+
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                query: `
+                    mutation Signup($username: String!, $email: String!, $password: String!) {
+                        signup(username: $username, email: $email, password: $password) {
+                            token
+                            user {
+                                id
+                                username
+                                email
+                            }
+                        }
+                    }
+                `,
+                variables: { username, email, password }
+            })
+        });
+
+        const data = await response.json();
+        console.log('Signup response:', data);
+
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        if (!data.data || !data.data.signup) {
+            throw new Error('Invalid response from server');
+        }
+
+        localStorage.setItem('token', data.data.signup.token);
+        localStorage.setItem('user', JSON.stringify(data.data.signup.user));
+
+        window.location.href = '/dashboard';
+    } catch (error) {
+        console.error('Signup error:', error);
+        errorAlert.textContent = error.message || 'An error occurred during signup';
+        errorAlert.classList.remove('d-none');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Sign Up';
+    }
+});
+</script>

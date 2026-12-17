@@ -1,0 +1,82 @@
+<div class="container">
+    <div class="row justify-content-center text-center">
+        <div class="col-md-8">
+            <div class="hero-section mb-5">
+                <h1 class="display-4 mb-4">Welcome to Pingdom</h1>
+                <p class="lead mb-4">A secure chat application for demonstrating GraphQL security concepts.</p>
+                <div class="d-grid gap-3 d-sm-flex justify-content-sm-center">
+                    <a href="/login" class="btn btn-primary btn-lg px-4 gap-3">Login</a>
+                    <a href="/signup" class="btn btn-outline-secondary btn-lg px-4">Sign Up</a>
+                </div>
+            </div>
+
+            <div class="row mt-5">
+                <div class="col-md-4">
+                    <div class="card mb-4">
+                        <div class="card-body">
+                            <h3>Create Servers</h3>
+                            <p>Create and manage your own chat servers.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card mb-4">
+                        <div class="card-body">
+                            <h3>Join Rooms</h3>
+                            <p>Join different chat rooms within servers.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card mb-4">
+                        <div class="card-body">
+                            <h3>Real-time Chat</h3>
+                            <p>Engage in real-time conversations.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.hero-section {
+    padding: 4rem 0;
+}
+
+.card {
+    transition: transform 0.2s;
+    border: none;
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.btn-lg {
+    padding: 0.75rem 1.5rem;
+    font-size: 1.1rem;
+}
+
+.display-4 {
+    font-weight: 600;
+    color: #2c3e50;
+}
+
+.lead {
+    color: #6c757d;
+}
+</style>
+
+<script>
+// check if user is already logged in
+document.addEventListener('DOMContentLoaded', () => {
+    const token = localStorage.getItem('token');
+    if (token) {
+        window.location.href = '/dashboard';
+    }
+});
+</script>

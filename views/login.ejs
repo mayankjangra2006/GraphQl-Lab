@@ -1,0 +1,89 @@
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h2 class="text-center mb-0">Login</h2>
+            </div>
+            <div class="card-body">
+                <div id="errorAlert" class="alert alert-danger d-none" role="alert"></div>
+                <form id="loginForm">
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email address</label>
+                        <input type="email" class="form-control" id="email" name="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="password" name="password" required>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary" id="submitBtn">Login</button>
+                    </div>
+                </form>
+            </div>
+            <div class="card-footer text-center">
+                <p class="mb-0">Don't have an account? <a href="/signup">Sign Up</a></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const errorAlert = document.getElementById('errorAlert');
+    const submitBtn = document.getElementById('submitBtn');
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+
+    errorAlert.classList.add('d-none');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Logging in...';
+
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                query: `
+                    mutation Login($email: String!, $password: String!) {
+                        login(email: $email, password: $password) {
+                            token
+                            user {
+                                id
+                                username
+                                email
+                            }
+                        }
+                    }
+                `,
+                variables: { email, password }
+            })
+        });
+
+        const data = await response.json();
+        console.log('Login response:', data);
+
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        if (!data.data || !data.data.login) {
+            throw new Error('Invalid response from server');
+        }
+
+        localStorage.setItem('token', data.data.login.token);
+        localStorage.setItem('user', JSON.stringify(data.data.login.user));
+
+        window.location.href = '/dashboard';
+    } catch (error) {
+        console.error('Login error:', error);
+        errorAlert.textContent = error.message || 'An error occurred during login';
+        errorAlert.classList.remove('d-none');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Login';
+    }
+});
+</script>

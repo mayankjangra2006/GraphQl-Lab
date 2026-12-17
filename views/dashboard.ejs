@@ -1,0 +1,701 @@
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-3 bg-light sidebar">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h2 class="mb-0">Servers</h2>
+                    <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createServerModal">
+                        <i class="fas fa-plus">&plus;</i>
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="serversList" class="list-group"></div>
+                    <button class="btn btn-outline-primary mt-3 w-100" data-bs-toggle="modal" data-bs-target="#joinServerModal">
+                        Join Server
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-9">
+            <div class="card">
+                <div class="card-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h2 class="mb-0">Dashboard</h2>
+                        <button class="btn btn-danger" id="logoutBtn">Logout</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="errorAlert" class="alert alert-danger d-none" role="alert"></div>
+                    <div id="successAlert" class="alert alert-success d-none" role="alert"></div>
+                    <div id="userInfo">
+                        <h3>Welcome <span id="username"></span>!</h3>
+                        <p>Email: <span id="email"></span></p>
+                    </div>
+
+                    <div id="serverDetails" class="d-none">
+                        <h4>Server: <span id="currentServerName"></span></h4>
+                        <div id="serverOwnerControls" class="d-none mb-3">
+                            <button class="btn btn-primary" id="showInviteLink">Show Invite Link</button>
+                            <button class="btn btn-secondary" id="regenerateInviteLink">Regenerate Invite Link</button>
+                            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#createRoomModal">Create Room</button>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div id="roomsList" class="list-group mt-3"></div>
+                            </div>
+                            <div class="col-md-9">
+                                <div id="chatArea" class="d-none">
+                                    <div id="messagesContainer" class="messages-container mb-3">
+                                        <!-- msgs will be loaded here -->
+                                    </div>
+                                    <form id="messageForm" class="message-form">
+                                        <div class="input-group">
+                                            <input type="text" id="messageInput" class="form-control" placeholder="Type your message..." required>
+                                            <button type="submit" class="btn btn-primary">Send</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="createServerModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Create New Server</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="createServerForm">
+                    <div class="mb-3">
+                        <label for="serverName" class="form-label">Server Name</label>
+                        <input type="text" class="form-control" id="serverName" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Create Server</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="joinServerModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Join Server</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="joinServerForm">
+                    <div class="mb-3">
+                        <label for="inviteCode" class="form-label">Invite Code</label>
+                        <input type="text" class="form-control" id="inviteCode" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Join Server</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="createRoomModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Create New Room</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="createRoomForm">
+                    <div class="mb-3">
+                        <label for="roomName" class="form-label">Room Name</label>
+                        <input type="text" class="form-control" id="roomName" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Create Room</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentServer = null;
+let currentRoom = null;
+let messagePollingInterval = null;
+
+// check for invite code in URL
+function getInviteCodeFromURL() {
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.get('invite');
+}
+
+function formatDate(dateString) {
+    const date = new Date(dateString);
+    return date.toLocaleString();
+}
+
+async function loadMessages() {
+    if (!currentRoom) return;
+
+    const token = localStorage.getItem('token');
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                query: `
+                    query GetMessages($roomId: ID!) {
+                        messages(roomId: $roomId) {
+                            id
+                            content
+                            createdAt
+                            sender {
+                                id
+                                username
+                            }
+                        }
+                    }
+                `,
+                variables: {
+                    roomId: currentRoom.id
+                }
+            })
+        });
+
+        const data = await response.json();
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        const messagesContainer = document.getElementById('messagesContainer');
+        messagesContainer.innerHTML = '';
+
+        data.data.messages.reverse().forEach(message => {
+            const messageElement = document.createElement('div');
+            messageElement.className = 'message';
+            messageElement.innerHTML = `
+                <div class="message-header">
+                    <strong>${message.sender.username}</strong>
+                    <small class="text-muted">${formatDate(message.createdAt)}</small>
+                </div>
+                <div class="message-content">${message.content}</div>
+            `;
+            messagesContainer.appendChild(messageElement);
+        });
+
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    } catch (error) {
+        console.error('Error loading messages:', error);
+        showError(error.message);
+    }
+}
+
+async function joinServerWithInviteCode(inviteCode) {
+    const token = localStorage.getItem('token');
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                query: `
+                    mutation JoinServer($inviteCode: String!) {
+                        joinServerByInviteCode(inviteCode: $inviteCode) {
+                            id
+                            name
+                        }
+                    }
+                `,
+                variables: {
+                    inviteCode
+                }
+            })
+        });
+
+        const data = await response.json();
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        showSuccess(`Successfully joined server: ${data.data.joinServerByInviteCode.name}`);
+        window.location.href = '/dashboard'; // Refresh without invite code
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        window.location.href = '/login';
+        return;
+    }
+
+    try {
+        // fetch user data and servers
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                query: `
+                    query {
+                        me {
+                            id
+                            username
+                            email
+                            joinedServers {
+                                id
+                                name
+                                inviteCode
+                                owner {
+                                    id
+                                }
+                                rooms {
+                                    id
+                                    name
+                                }
+                            }
+                        }
+                    }
+                `
+            })
+        });
+
+        const data = await response.json();
+        console.log('User data response:', data);
+
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        if (!data.data || !data.data.me) {
+            throw new Error('Invalid response from server');
+        }
+
+        // update UI with user data
+        document.getElementById('username').textContent = data.data.me.username;
+        document.getElementById('email').textContent = data.data.me.email;
+
+        // update servers list
+        updateServersList(data.data.me.joinedServers, data.data.me.id);
+
+        // check for invite code and join server
+        const inviteCode = getInviteCodeFromURL();
+        if (inviteCode) {
+            await joinServerWithInviteCode(inviteCode);
+        }
+    } catch (error) {
+        console.error('Error fetching user data:', error);
+        showError(error.message || 'An error occurred while fetching user data');
+    }
+});
+
+function updateServersList(servers, userId) {
+    const serversList = document.getElementById('serversList');
+    serversList.innerHTML = '';
+
+    servers.forEach(server => {
+        const serverElement = document.createElement('a');
+        serverElement.href = '#';
+        serverElement.className = 'list-group-item list-group-item-action';
+        serverElement.textContent = server.name;
+        serverElement.onclick = (e) => {
+            e.preventDefault();
+            showServerDetails(server, userId);
+        };
+        serversList.appendChild(serverElement);
+    });
+}
+
+function showServerDetails(server, userId) {
+    currentServer = server;
+    currentRoom = null;
+    const serverDetails = document.getElementById('serverDetails');
+    const serverOwnerControls = document.getElementById('serverOwnerControls');
+    const currentServerName = document.getElementById('currentServerName');
+    const roomsList = document.getElementById('roomsList');
+    const chatArea = document.getElementById('chatArea');
+
+    serverDetails.classList.remove('d-none');
+    chatArea.classList.add('d-none');
+    currentServerName.textContent = server.name;
+
+    if (server.owner.id === userId.toString()) {
+        serverOwnerControls.classList.remove('d-none');
+    } else {
+        serverOwnerControls.classList.add('d-none');
+    }
+
+    if (messagePollingInterval) {
+        clearInterval(messagePollingInterval);
+        messagePollingInterval = null;
+    }
+
+    // update rooms list
+    roomsList.innerHTML = '';
+    server.rooms.forEach(room => {
+        const roomElement = document.createElement('a');
+        roomElement.href = '#';
+        roomElement.className = 'list-group-item list-group-item-action';
+        roomElement.textContent = room.name;
+        roomElement.onclick = (e) => {
+            e.preventDefault();
+            showRoom(room);
+        };
+        roomsList.appendChild(roomElement);
+    });
+}
+
+function showRoom(room) {
+    currentRoom = room;
+    const chatArea = document.getElementById('chatArea');
+    chatArea.classList.remove('d-none');
+
+    loadMessages();
+
+    if (messagePollingInterval) {
+        clearInterval(messagePollingInterval);
+    }
+    messagePollingInterval = setInterval(loadMessages, 5000);
+}
+
+document.getElementById('createServerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem('token');
+    const serverName = document.getElementById('serverName').value;
+
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                query: `
+                    mutation CreateServer($name: String!) {
+                        createServer(name: $name) {
+                            id
+                            name
+                            inviteCode
+                            owner {
+                                id
+                            }
+                            rooms {
+                                id
+                                name
+                            }
+                        }
+                    }
+                `,
+                variables: {
+                    name: serverName
+                }
+            })
+        });
+
+        const data = await response.json();
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        bootstrap.Modal.getInstance(document.getElementById('createServerModal')).hide();
+        document.getElementById('serverName').value = '';
+        window.location.reload();
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+document.getElementById('joinServerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem('token');
+    const inviteCode = document.getElementById('inviteCode').value;
+
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                query: `
+                    mutation JoinServer($inviteCode: String!) {
+                        joinServerByInviteCode(inviteCode: $inviteCode) {
+                            id
+                            name
+                        }
+                    }
+                `,
+                variables: {
+                    inviteCode
+                }
+            })
+        });
+
+        const data = await response.json();
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        bootstrap.Modal.getInstance(document.getElementById('joinServerModal')).hide();
+        document.getElementById('inviteCode').value = '';
+        window.location.reload();
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+document.getElementById('createRoomForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentServer) {
+        showError('No server selected');
+        return;
+    }
+
+    const token = localStorage.getItem('token');
+    const roomName = document.getElementById('roomName').value;
+
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                query: `
+                    mutation CreateRoom($serverId: ID!, $name: String!) {
+                        createRoom(serverId: $serverId, name: $name) {
+                            id
+                            name
+                        }
+                    }
+                `,
+                variables: {
+                    serverId: currentServer.id,
+                    name: roomName
+                }
+            })
+        });
+
+        const data = await response.json();
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        bootstrap.Modal.getInstance(document.getElementById('createRoomModal')).hide();
+        document.getElementById('roomName').value = '';
+        window.location.reload();
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+document.getElementById('messageForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentRoom) {
+        showError('No room selected');
+        return;
+    }
+
+    const token = localStorage.getItem('token');
+    const messageInput = document.getElementById('messageInput');
+    const content = messageInput.value;
+
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                query: `
+                    mutation SendMessage($roomId: ID!, $content: String!) {
+                        sendMessage(roomId: $roomId, content: $content) {
+                            id
+                            content
+                            createdAt
+                            sender {
+                                id
+                                username
+                            }
+                        }
+                    }
+                `,
+                variables: {
+                    roomId: currentRoom.id,
+                    content
+                }
+            })
+        });
+
+        const data = await response.json();
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        messageInput.value = '';
+        await loadMessages();
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+document.getElementById('showInviteLink').addEventListener('click', () => {
+    if (currentServer) {
+        const inviteLink = `${window.location.origin}/join/${currentServer.inviteCode}`;
+        showSuccess(`Invite Link: ${inviteLink}`);
+    }
+});
+
+document.getElementById('regenerateInviteLink').addEventListener('click', async () => {
+    if (!currentServer) {
+        showError('No server selected');
+        return;
+    }
+
+    const token = localStorage.getItem('token');
+
+    try {
+        const response = await fetch('/graphql', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                query: `
+                    mutation RegenerateInviteCode($serverId: ID!) {
+                        regenerateInviteCode(serverId: $serverId) {
+                            id
+                            inviteCode
+                        }
+                    }
+                `,
+                variables: {
+                    serverId: currentServer.id
+                }
+            })
+        });
+
+        const data = await response.json();
+        if (data.errors) {
+            throw new Error(data.errors[0].message);
+        }
+
+        currentServer.inviteCode = data.data.regenerateInviteCode.inviteCode;
+        const inviteLink = `${window.location.origin}/join/${currentServer.inviteCode}`;
+        showSuccess(`New Invite Link: ${inviteLink}`);
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+document.getElementById('logoutBtn').addEventListener('click', () => {
+    if (messagePollingInterval) {
+        clearInterval(messagePollingInterval);
+    }
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    window.location.href = '/login';
+});
+
+function showError(message) {
+    const errorAlert = document.getElementById('errorAlert');
+    errorAlert.textContent = message;
+    errorAlert.classList.remove('d-none');
+    setTimeout(() => errorAlert.classList.add('d-none'), 5000);
+}
+
+function showSuccess(message) {
+    const successAlert = document.getElementById('successAlert');
+    successAlert.textContent = message;
+    successAlert.classList.remove('d-none');
+    setTimeout(() => successAlert.classList.add('d-none'), 5000);
+}
+</script>
+
+<style>
+.sidebar {
+    min-height: 100vh;
+    border-right: 1px solid #dee2e6;
+}
+
+.card {
+    margin-top: 2rem;
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.card-header {
+    background-color: #f8f9fa;
+}
+
+#userInfo {
+    margin-bottom: 2rem;
+}
+
+#username {
+    color: #007bff;
+    font-weight: bold;
+}
+
+.list-group-item {
+    cursor: pointer;
+}
+
+.list-group-item:hover {
+    background-color: #f8f9fa;
+}
+
+.messages-container {
+    height: 400px;
+    overflow-y: auto;
+    border: 1px solid #dee2e6;
+    border-radius: 0.25rem;
+    padding: 1rem;
+    background-color: #fff;
+}
+
+.message {
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #eee;
+}
+
+.message:last-child {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.message-header {
+    margin-bottom: 0.5rem;
+}
+
+.message-content {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.message-form {
+    margin-top: 1rem;
+}
+</style>
